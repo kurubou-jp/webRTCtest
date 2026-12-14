@@ -3,7 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>WebRTC P2P 最小テスト</title>
+  <title>WebRTC P2P テスト（QR表示つき）</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
   <style>
     body {
       font-family: system-ui, -apple-system, sans-serif;
@@ -28,6 +29,7 @@
       color: #fff;
     }
     button.secondary { background: #334155; }
+    button.qr-btn { background: #0d9488; }
     button:disabled { opacity: 0.45; cursor: not-allowed; }
     textarea {
       width: 100%;
@@ -51,6 +53,19 @@
       color: #f8fafc;
     }
     #status { font-weight: 800; color: #fbbf24; }
+    #qr-area {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      align-items: flex-start;
+    }
+    #qrcode {
+      background: #ffffff;
+      padding: 12px;
+      border-radius: 10px;
+      display: none;
+    }
+    #qr-info { font-size: 12px; color: #94a3b8; }
     #log {
       background: #020617;
       border: 1px solid #334155;
@@ -66,17 +81,23 @@
   </style>
 </head>
 <body>
-  <h1>WebRTC DataChannel 最小テスト</h1>
+  <h1>WebRTC DataChannel テスト（QR表示つき）</h1>
   <div>状態: <span id="status">未接続</span></div>
 
   <div class="row">
     <button id="btn-host" type="button">1A. ホスト（Offer作成）</button>
     <button id="btn-answer" type="button" class="secondary">1B. ゲスト（OfferからAnswer作成）</button>
     <button id="btn-apply-answer" type="button" class="secondary">2. ホスト側：Answerを適用</button>
+    <button id="btn-show-qr" type="button" class="qr-btn">QRコードを表示</button>
   </div>
 
   <label for="sdp-box">接続用コード（JSON）のやり取り欄</label>
   <textarea id="sdp-box" placeholder="ここに作成されたコードが出るか、相手のコードを貼り付けてな"></textarea>
+
+  <div id="qr-area">
+    <div id="qr-info"></div>
+    <div id="qrcode"></div>
+  </div>
 
   <div class="row">
     <input id="msg-input" type="text" placeholder="つながったらテストメッセージを入力..." />
@@ -95,6 +116,8 @@
 
     const statusEl = document.getElementById('status');
     const sdpBox = document.getElementById('sdp-box');
+    const qrBox = document.getElementById('qrcode');
+    const qrInfo = document.getElementById('qr-info');
     const msgInput = document.getElementById('msg-input');
     const btnSend = document.getElementById('btn-send');
     const logEl = document.getElementById('log');
@@ -107,6 +130,45 @@
 
     function setStatus(text) {
       statusEl.textContent = text;
+    }
+
+    function renderQrFromBox() {
+      const raw = sdpBox.value.trim();
+      qrBox.innerHTML = '';
+      if (!raw) {
+        qrBox.style.display = 'none';
+        qrInfo.textContent = 'テキスト欄にコードが入ってから「QRコードを表示」を押してな。';
+        return;
+      }
+
+      // 余計な改行や空白を減らして少しでも短くするで
+      let compact = raw;
+      try {
+        compact = JSON.stringify(JSON.parse(raw));
+      } catch (e) {}
+
+      if (compact.length > 900) {
+        qrBox.style.display = 'none';
+        qrInfo.textContent = `文字数が ${compact.length} 文字あってQRだと細かくなりすぎるで！コピペを使ってな。`;
+        addLog(`文字数(${compact.length})が多いためQR表示をスキップしたで`);
+        return;
+      }
+
+      if (typeof QRCode === 'undefined') {
+        qrBox.style.display = 'none';
+        qrInfo.textContent = 'QRライブラリの読み込みに失敗したで（ネット接続を確認してな）。';
+        return;
+      }
+
+      qrBox.style.display = 'inline-block';
+      new QRCode(qrBox, {
+        text: compact,
+        width: 220,
+        height: 220,
+        correctLevel: QRCode.CorrectLevel.L
+      });
+      qrInfo.textContent = `QRを表示したで（${compact.length} 文字）`;
+      addLog(`QRコードを表示したで（${compact.length} 文字）`);
     }
 
     function bindDataChannel(channel) {
@@ -155,6 +217,8 @@
       });
     }
 
+    document.getElementById('btn-show-qr').addEventListener('click', renderQrFromBox);
+
     document.getElementById('btn-host').addEventListener('click', async () => {
       createPeerConnection();
       const channel = pc.createDataChannel('battle-test');
@@ -166,7 +230,7 @@
       await waitIceComplete(pc);
 
       sdpBox.value = JSON.stringify(pc.localDescription);
-      setStatus('Offer作成完了（ゲストにコピペしてな）');
+      setStatus('Offer作成完了（QR表示かコピペでゲストへ）');
       addLog('ホスト側 Offer を作成したで');
     });
 
@@ -186,7 +250,7 @@
       await waitIceComplete(pc);
 
       sdpBox.value = JSON.stringify(pc.localDescription);
-      setStatus('Answer作成完了（ホストに返してな）');
+      setStatus('Answer作成完了（QR表示かコピペでホストへ）');
       addLog('ゲスト側 Answer を作成したで');
     });
 
